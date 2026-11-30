@@ -1,3 +1,4 @@
 https://raw.githubusercontent.com/Alirewa/V2ray-Configs/main/sub1.txt
-https://raw.githubusercontent.com/barry-far/V2ray-Configs/main/Sub1.txt
-https://raw.githubusercontent.com/yebekhe/TelegramV2rayCollector/main/sub/normal/mix
+https://raw.githubusercontent.com/barry-far/V2ray-config/main/Splitted-By-Protocol/vless.txt
+https://raw.githubusercontent.com/Danialsamadi/v2go/main/Splitted-By-Protocol/vless.txt
+https://raw.githubusercontent.com/EEvanescence/4Diana/main/By-protocol/vless.txt
