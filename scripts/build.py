@@ -11,167 +11,6 @@ import signal
 import socket
 import subprocess
 import sys
-import time
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
-
-ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "public"
-TMP = ROOT / ".tmp"
-
-MAX_NODES = int(os.getenv("MAX_NODES", "15"))
-MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "150"))
-WORKERS = int(os.getenv("WORKERS", "15"))
-TIMEOUT = int(os.getenv("PROBE_TIMEOUT", "8"))
-PROBE_URL = os.getenv("PROBE_URL", "https://www.gstatic.com/generate_204")
-XRAY = os.getenv("XRAY_BIN", "./xray")
-SOCKS_BASE = int(os.getenv("SOCKS_PORT_BASE", "21000"))
-
-
-def fetch_text(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "INCY-AutoVPN/1.0"})
-    with urllib.request.urlopen(req, timeout=15) as response:
-        raw = response.read(4 * 1024 * 1024)
-    text = raw.decode("utf-8", errors="ignore").strip()
-    if "://" not in text and re.fullmatch(r"[A-Za-z0-9+/=\r\n]+", text or ""):
-        try:
-            decoded = base64.b64decode(text + "===").decode("utf-8", errors="ignore")
-            if "://" in decoded:
-                return decoded
-        except Exception:
-            pass
-    return text
-
-
-def parse_vless(link: str) -> dict:
-    u = urlsplit(link)
-    if u.scheme != "vless" or not u.hostname or not u.port or not u.username:
-        raise ValueError("invalid VLESS URI")
-    q = parse_qs(u.query)
-    get = lambda key, default="": q.get(key, [default])[0]
-    if get("security").lower() != "reality":
-        raise ValueError("not Reality")
-    network = get("type", "tcp").lower()
-    if network not in ("tcp", "raw"):
-        raise ValueError(f"unsupported transport: {network}")
-    public_key = get("pbk") or get("publicKey")
-    short_id = get("sid") or get("shortId", "")
-    server_name = get("sni") or get("serverName")
-    if not public_key or not server_name:
-        raise ValueError("Reality link missing pbk or sni")
-    name = unquote(u.fragment) or f"{u.hostname}:{u.port}"
-    return {
-        "address": u.hostname,
-        "port": u.port,
-        "uuid": u.username,
-        "name": name,
-        "flow": get("flow"),
-        "server_name": server_name,
-        "fingerprint": get("fp", "chrome") or "chrome",
-        "public_key": public_key,
-        "short_id": short_id,
-        "spider_x": get("spx", "/") or "/",
-    }
-
-
-def load_candidates() -> list[dict]:
-    urls = []
-    for line in (ROOT / "sources.txt").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            urls.append(line)
-
-    lines = []
-    for url in urls:
-        try:
-            body = fetch_text(url)
-            lines.extend(x.strip() for x in body.splitlines() if x.strip().startswith("vless://"))
-            print(f"[source] fetched {url}")
-        except Exception as exc:
-            print(f"[source] failed {url}: {exc}")
-
-    result, seen = [], set()
-    for line in lines:
-        try:
-            node = parse_vless(line)
-            key = (node["address"], node["port"], node["uuid"], node["public_key"], node["short_id"], node["server_name"])
-            if key not in seen:
-                seen.add(key)
-                result.append(node)
-                if len(result) >= MAX_CANDIDATES:
-                    break
-        except Exception:
-            continue
-    return result
-
-
-def make_probe_config(node: dict, socks_port: int) -> dict:
-    user = {"id": node["uuid"], "encryption": "none"}
-    if node["flow"]:
-        user["flow"] = node["flow"]
-    return {
-        "log": {"loglevel": "none"},
-        "inbounds": [{
-            "tag": "probe-in", "listen": "127.0.0.1", "port": socks_port,
-            "protocol": "socks", "settings": {"auth": "noauth", "udp": False}
-        }],
-        "outbounds": [{
-            "tag": "probe-out", "protocol": "vless",
-            "settings": {"vnext": [{
-                "address": node["address"], "port": node["port"],
-                "users": [user]
-            }]},
-            "streamSettings": {
-                "network": "tcp", "security": "reality",
-                "realitySettings": {
-                    "serverName": node["server_name"],
-                    "fingerprint": node["fingerprint"],
-                    "publicKey": node["public_key"],
-                    "shortId": node["short_id"],
-                    "spiderX": node["spider_x"]
-                }
-            }
-        }]
-    }
-
-
-def probe(node: dict, index: int) -> tuple[dict, bool, float | None, str]:
-    port = SOCKS_BASE + index
-    config_path = TMP / f"probe-{index}.json"
-    config_path.write_text(json.dumps(make_probe_config(node, port)), encoding="utf-8")
-    proc = subprocess.Popen(
-        [XRAY, "run", "-c", str(config_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True
-    )
-    try:
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            if proc.poll() is not None:
-                return node, False, None, "Xray exited during startup"
-            tryГотово! Просто замени эти три файла в распакованном архиве — все баги исправлены, добавлена многопоточность, валидация через `xray -test` и бережный интервал пинга для батареи.
-
----
-
-### 1. `scripts/build.py`
-Добавлены: пул потоков (`PROBE_WORKERS=12`), лимит кандидатов (`MAX_CANDIDATES=150`), потокобезопасная выдача локальных портов, проверка итогового конфига через `./xray run -test -c` и интервал `3m` в `burstObservatory`[cite: 2].
-
-```python
-#!/usr/bin/env python3
-"""Build a tested VLESS Reality Xray config for INCY."""
-
-from __future__ import annotations
-
-import base64
-import json
-import os
-import re
-import signal
-import socket
-import subprocess
-import sys
 import threading
 import time
 import urllib.error
@@ -187,7 +26,7 @@ MAX_NODES = int(os.getenv("MAX_NODES", "15"))
 MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "150"))
 WORKERS = int(os.getenv("PROBE_WORKERS", "12"))
 TIMEOUT = int(os.getenv("PROBE_TIMEOUT", "8"))
-PROBE_URL = os.getenv("PROBE_URL", "[https://www.gstatic.com/generate_204](https://www.gstatic.com/generate_204)")
+PROBE_URL = os.getenv("PROBE_URL", "https://www.gstatic.com/generate_204")
 XRAY = os.getenv("XRAY_BIN", "./xray")
 SOCKS_BASE = int(os.getenv("SOCKS_PORT_BASE", "21000"))
 
@@ -433,8 +272,8 @@ def make_inc_config(nodes: list[dict]) -> dict:
         "burstObservatory": {
             "subjectSelector": tags,
             "pingConfig": {
-                "destination": "[https://www.gstatic.com/generate_204](https://www.gstatic.com/generate_204)",
-                "connectivity": "[https://www.gstatic.com/generate_204](https://www.gstatic.com/generate_204)",
+                "destination": "https://www.gstatic.com/generate_204",
+                "connectivity": "https://www.gstatic.com/generate_204",
                 "interval": "3m",
                 "sampling": 2,
                 "timeout": "8s"
@@ -486,7 +325,6 @@ def main() -> int:
         "result": "success" if selected else "no_healthy_nodes"
     }
 
-    # Сохраняем старую рабочую подписку, но обновляем status.json
     if not selected:
         (PUBLIC / "status.json").write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("[warn] no nodes passed both tests; previous subscription preserved")
@@ -496,7 +334,6 @@ def main() -> int:
     tmp_sub = PUBLIC / "subscription.json.tmp"
     tmp_sub.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    # Реальная валидация через Xray перед публикацией
     check = subprocess.run([XRAY, "run", "-test", "-c", str(tmp_sub)], capture_output=True, text=True)
     if check.returncode != 0:
         tmp_sub.unlink(missing_ok=True)
