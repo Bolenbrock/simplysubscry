@@ -52,7 +52,7 @@ jobs:
       - name: Commit updated subscription
         if: always()
         run: |
-          for f in public/subscription.json public/status.json; do
+          for f in public/subscription.json public/status.json public/sub.txt; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then
