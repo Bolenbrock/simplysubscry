@@ -344,8 +344,19 @@ def main() -> int:
         return 1
 
     tmp_sub.replace(PUBLIC / "subscription.json")
+    sub_lines = []
+    for item in selected:
+        obj = item[1] if isinstance(item, tuple) else item
+        raw_uri = (
+            obj if isinstance(obj, str)
+            else obj.get("raw") or obj.get("uri") or obj.get("link") if isinstance(obj, dict)
+            else getattr(obj, "raw", None) or getattr(obj, "uri", None) or getattr(obj, "link", None)
+        )
+        if raw_uri:
+            sub_lines.append(raw_uri)
+    (PUBLIC / "sub.txt").write_text("\n".join(sub_lines) + ("\n" if sub_lines else ""), encoding="utf-8")
     (PUBLIC / "status.json").write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"[done] published {len(selected)} nodes")
+    print(f"[done] published {len(selected)} nodes ({len(sub_lines)} in sub.txt)")
     return 0
 
 
