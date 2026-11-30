@@ -1,0 +1,67 @@
+name: Build INCY subscription
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */4 * * *"
+  push:
+    paths:
+      - "sources.txt"
+      - "scripts/**"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-subscription
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Xray
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            [https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip](https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip) \
+            -o /tmp/xray.zip
+          unzip -o /tmp/xray.zip xray -d .
+          chmod +x ./xray
+          ./xray version
+
+      - name: Build and test nodes
+        env:
+          MAX_NODES: "15"
+          MAX_CANDIDATES: "150"
+          PROBE_WORKERS: "12"
+          PROBE_TIMEOUT: "8"
+          PROBE_URL: "[https://www.gstatic.com/generate_204](https://www.gstatic.com/generate_204)"
+          XRAY_BIN: "./xray"
+        run: python scripts/build.py
+
+      - name: Commit updated subscription
+        if: always()
+        run: |
+          for f in public/subscription.json public/status.json; do
+            [ -f "$f" ] && git add "$f"
+          done
+          if git diff --cached --quiet; then
+            echo "No published changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update tested INCY subscription"
+          git push
