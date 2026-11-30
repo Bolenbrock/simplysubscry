@@ -1,13 +1,12 @@
 {
-  "updated_at_utc": "2026-11-30T22:27:12Z",
+  "updated_at_utc": "2026-11-30T22:30:33Z",
   "sources_configured": 3,
   "unique_supported_candidates": 23,
-  "passed_both_https_probes": 4,
-  "published_nodes": 4,
-  "best_latency_ms": 476.6,
+  "passed_both_https_probes": 2,
+  "published_nodes": 2,
+  "best_latency_ms": 744.9,
   "max_nodes": 15,
   "probe_url": "https://www.gstatic.com/generate_204",
   "probe_count_per_node": 2,
-  "result": "xray_validation_failed",
-  "error": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\nFailed to start: main: failed to load config files: [/home/runner/work/simplysubscry/simplysubscry/public/subscription.json.tmp] > core: Failed to get format of /home/runner/work/simplysubscry/simplysubscry/public/subscription.json.tmp"
+  "result": "success"
 }
