@@ -247,7 +247,7 @@ def make_inc_config(nodes: list[dict]) -> dict:
             }
         })
 
-    outbounds.append({"tag": "block", "protocol": "blackhole"})
+    outbounds.append({"tag": "autovpn-block", "protocol": "blackhole"})
     return {
         "remarks": f"INCY AutoVPN — {len(nodes)} tested Reality nodes",
         "log": {"loglevel": "warning"},
