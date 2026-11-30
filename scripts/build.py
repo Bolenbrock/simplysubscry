@@ -331,7 +331,7 @@ def main() -> int:
         return 0
 
     config = make_inc_config(selected)
-    tmp_sub = PUBLIC / "subscription.json.tmp"
+    tmp_sub = PUBLIC / "subscription.tmp.json"
     tmp_sub.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     check = subprocess.run([XRAY, "run", "-test", "-c", str(tmp_sub)], capture_output=True, text=True)
