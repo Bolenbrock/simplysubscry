@@ -1,189 +1,65 @@
-#!/usr/bin/env python3
-"""Build a tested VLESS Reality Xray config for INCY."""
+name: Build INCY subscription
 
-from __future__ import annotations
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */4 * * *"
+  push:
+    paths:
+      - "sources.txt"
+      - "scripts/**"
+      - ".github/workflows/build.yml"
 
-import base64
-import json
-import os
-import re
-import signal
-import socket
-import subprocess
-import sys
-import threading
-import time
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+permissions:
+  contents: write
 
-ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ROOT / "public"
-TMP = ROOT / ".tmp"
-MAX_NODES = int(os.getenv("MAX_NODES", "15"))
-MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "150"))
-WORKERS = int(os.getenv("PROBE_WORKERS", "12"))
-TIMEOUT = int(os.getenv("PROBE_TIMEOUT", "8"))
-PROBE_URL = os.getenv("PROBE_URL", "https://www.gstatic.com/generate_204")
-XRAY = os.getenv("XRAY_BIN", "./xray")
-SOCKS_BASE = int(os.getenv("SOCKS_PORT_BASE", "21000"))
+concurrency:
+  group: build-subscription
+  cancel-in-progress: false
 
-PORT_LOCK = threading.Lock()
-USED_PORTS: set[int] = set()
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-def fetch_text(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "INCY-AutoVPN/2.0"})
-    with urllib.request.urlopen(req, timeout=15) as response:
-        raw = response.read(4 * 1024 * 1024)
-    text = raw.decode("utf-8", errors="ignore").strip()
-    if "://" not in text and re.fullmatch(r"[A-Za-z0-9+/=\r\n]+", text or ""):
-        try:
-            decoded = base64.b64decode(text + "===").decode("utf-8", errors="ignore")
-            if "://" in decoded:
-                return decoded
-        except Exception:
-            pass
-    return text
+      - name: Install Xray
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip" -o /tmp/xray.zip
+          unzip -o /tmp/xray.zip xray -d .
+          chmod +x ./xray
+          ./xray version
 
+      - name: Build and test nodes
+        env:
+          MAX_NODES: "15"
+          MAX_CANDIDATES: "150"
+          PROBE_WORKERS: "12"
+          PROBE_TIMEOUT: "8"
+          PROBE_URL: "https://www.gstatic.com/generate_204"
+          XRAY_BIN: "./xray"
+        run: python scripts/build.py
 
-def load_candidates() -> list[str]:
-    urls = []
-    for line in (ROOT / "sources.txt").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            urls.append(line)
-
-    lines = []
-    for url in urls:
-        try:
-            body = fetch_text(url)
-            lines.extend(x.strip() for x in body.splitlines() if x.strip().startswith("vless://"))
-            print(f"[source] fetched {url}")
-        except Exception as exc:
-            print(f"[source] failed {url}: {exc}")
-
-    result, seen = [], set()
-    for line in lines:
-        try:
-            node = parse_vless(line)
-            key = (node["address"], node["port"], node["uuid"], node["public_key"], node["short_id"], node["server_name"])
-            if key not in seen:
-                seen.add(key)
-                result.append(line)
-            if len(result) >= MAX_CANDIDATES:
-                break
-        except Exception:
-            continue
-    return result
-
-
-def parse_vless(link: str) -> dict:
-    u = urlsplit(link)
-    if u.scheme != "vless" or not u.hostname or not u.port or not u.username:
-        raise ValueError("invalid VLESS URI")
-    q = parse_qs(u.query)
-    get = lambda key, default="": q.get(key, [default])[0]
-    if get("security").lower() != "reality":
-        raise ValueError("not Reality")
-    network = get("type", "tcp").lower()
-    if network not in ("tcp", "raw"):
-        raise ValueError(f"unsupported transport: {network}")
-    public_key = get("pbk") or get("publicKey")
-    short_id = get("sid") or get("shortId", "")
-    server_name = get("sni") or get("serverName")
-    if not public_key or not server_name:
-        raise ValueError("Reality link missing pbk or sni")
-    name = unquote(u.fragment) or f"{u.hostname}:{u.port}"
-    return {
-        "address": u.hostname,
-        "port": u.port,
-        "uuid": u.username,
-        "name": name,
-        "flow": get("flow"),
-        "server_name": server_name,
-        "fingerprint": get("fp", "chrome") or "chrome",
-        "public_key": public_key,
-        "short_id": short_id,
-        "spider_x": get("spx", "/") or "/",
-    }
-
-
-def alloc_port(preferred: int) -> int:
-    with PORT_LOCK:
-        for port in range(preferred, preferred + 2000):
-            if port in USED_PORTS:
-                continue
-            with socket.socket() as s:
-                try:
-                    s.bind(("127.0.0.1", port))
-                    USED_PORTS.add(port)
-                    return port
-                except OSError:
-                    continue
-    raise RuntimeError("no free local port")
-
-
-def release_port(port: int) -> None:
-    with PORT_LOCK:
-        USED_PORTS.discard(port)
-
-
-def make_probe_config(node: dict, socks_port: int) -> dict:
-    user = {"id": node["uuid"], "encryption": "none"}
-    if node["flow"]:
-        user["flow"] = node["flow"]
-    return {
-        "log": {"loglevel": "warning"},
-        "inbounds": [{
-            "tag": "probe-in", "listen": "127.0.0.1", "port": socks_port,
-            "protocol": "socks", "settings": {"auth": "noauth", "udp": False}
-        }],
-        "outbounds": [{
-            "tag": "probe-out", "protocol": "vless",
-            "settings": {"vnext": [{
-                "address": node["address"], "port": node["port"],
-                "users": [user]
-            }]},
-            "streamSettings": {
-                "network": "tcp", "security": "reality",
-                "realitySettings": {
-                    "serverName": node["server_name"],
-                    "fingerprint": node["fingerprint"],
-                    "publicKey": node["public_key"],
-                    "shortId": node["short_id"],
-                    "spiderX": node["spider_x"]
-                }
-            }
-        }]
-    }
-
-
-def probe(node: dict, index: int) -> tuple[bool, float | None, str]:
-    port = alloc_port(SOCKS_BASE + index)
-    TMP.mkdir(exist_ok=True)
-    config_path = TMP / f"probe-{index}-{port}.json"
-    config_path.write_text(json.dumps(make_probe_config(node, port)), encoding="utf-8")
-    proc = subprocess.Popen(
-        [XRAY, "run", "-c", str(config_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True
-    )
-    try:
-        deadline = time.time() + 3
-        while time.time() < deadline:
-            if proc.poll() is not None:
-                return False, None, "Xray exited during startup"
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
-                    break
-            except OSError:
-                time.sleep(0.1)
-        else:
-            return False, None, "SOCKS listener did not start"
-
-        timings = []
-        for attempt in (1, 2):
-            started = time.perf_counter()
+      - name: Commit updated subscription
+        if: always()
+        run: |
+          for f in public/subscription.json public/status.json; do
+            [ -f "$f" ] && git add "$f"
+          done
+          if git diff --cached --quiet; then
+            echo "No published changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update tested INCY subscription"
+          git push
