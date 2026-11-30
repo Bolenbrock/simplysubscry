@@ -1,0 +1,12 @@
+{
+  "updated_at_utc": "2026-11-30T22:17:39Z",
+  "sources_configured": 3,
+  "unique_supported_candidates": 0,
+  "passed_both_https_probes": 0,
+  "published_nodes": 0,
+  "best_latency_ms": null,
+  "max_nodes": 15,
+  "probe_url": "https://www.gstatic.com/generate_204",
+  "probe_count_per_node": 2,
+  "result": "no_healthy_nodes"
+}
