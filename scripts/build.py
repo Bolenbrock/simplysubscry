@@ -344,17 +344,34 @@ def main() -> int:
         return 1
 
     tmp_sub.replace(PUBLIC / "subscription.json")
+    import urllib.parse
+    sub_data = json.loads((PUBLIC / "subscription.json").read_text(encoding="utf-8"))
     sub_lines = []
-    for item in selected:
-        obj = item[1] if isinstance(item, tuple) else item
-        raw_uri = (
-            obj if isinstance(obj, str)
-            else obj.get("raw") or obj.get("uri") or obj.get("link") if isinstance(obj, dict)
-            else getattr(obj, "raw", None) or getattr(obj, "uri", None) or getattr(obj, "link", None)
-        )
-        if raw_uri:
-            sub_lines.append(raw_uri)
-    (PUBLIC / "sub.txt").write_text("\n".join(sub_lines) + ("\n" if sub_lines else ""), encoding="utf-8")
+    for i, ob in enumerate(sub_data.get("outbounds", []), 1):
+        if ob.get("protocol") != "vless":
+            continue
+        vnext = ob["settings"]["vnext"][0]
+        user = vnext["users"][0]
+        stream = ob.get("streamSettings", {})
+        reality = stream.get("realitySettings", {})
+        params = {
+            "encryption": user.get("encryption", "none"),
+            "security": stream.get("security", "reality"),
+            "type": stream.get("network", "tcp"),
+            "sni": reality.get("serverName", ""),
+            "fp": reality.get("fingerprint", "chrome"),
+            "pbk": reality.get("publicKey", ""),
+            "sid": reality.get("shortId", ""),
+            "spx": reality.get("spiderX", "/"),
+        }
+        if user.get("flow"):
+            params["flow"] = user["flow"]
+        query = urllib.parse.urlencode({k: v for k, v in params.items() if v != ""})
+        addr = vnext["address"]
+        if ":" in addr and not addr.startswith("["):
+            addr = f"[{addr}]"
+        sub_lines.append(f"vless://{user['id']}@{addr}:{vnext['port']}?{query}#AutoVPN-{i}")
+    (PUBLIC / "sub.txt").write_text("\n".join(sub_lines) + "\n", encoding="utf-8")
     (PUBLIC / "status.json").write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"[done] published {len(selected)} nodes ({len(sub_lines)} in sub.txt)")
     return 0
