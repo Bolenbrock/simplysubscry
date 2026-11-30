@@ -34,9 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL \
-            [https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip](https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip) \
-            -o /tmp/xray.zip
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip" -o /tmp/xray.zip
           unzip -o /tmp/xray.zip xray -d .
           chmod +x ./xray
           ./xray version
