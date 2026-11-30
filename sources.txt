@@ -1,1 +1,1 @@
-vless://081fa8c0-724c-4b0a-aa76-6380ec91b387@82.202.179.113:443?type=grpc&security=reality&fp=firefox&sni=h5.smart-life.agency&pbk=w_hrubefrDzoh5rEB3jFTx4j-t7o1HMyyo1bAE1a8D0&sid=316d0a3751f3122d&serviceName=google.storage.v2.Storage#%F0%9F%87%AB%F0%9F%87%B7+%D0%A4%D1%80%D0%B0%D0%BD%D1%86%D0%B8%D1%8F+7+OVH+SAS
+https://clck.ly/3WnEfT
