@@ -1,5 +1,5 @@
 {
-  "remarks": "INCY AutoVPN — 2 tested Reality nodes",
+  "remarks": "INCY AutoVPN — 3 tested Reality nodes",
   "log": {
     "loglevel": "warning"
   },
@@ -84,6 +84,36 @@
       }
     },
     {
+      "tag": "proxy-3",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "app-ms-38.ecom-ai-solutions.com",
+            "port": 443,
+            "users": [
+              {
+                "id": "b8bc7065-dc18-4a1a-a376-e7385012cce9",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "serverName": "assets-ms-38.ecom-ai-solutions.com",
+          "fingerprint": "randomized",
+          "publicKey": "nW0lYcH6WQFuN_CAOP4LKdZvIdxbuPWMLKxq-18KQBA",
+          "shortId": "7ad73ab960ab7556",
+          "spiderX": "/"
+        }
+      }
+    },
+    {
       "tag": "block",
       "protocol": "blackhole"
     }
@@ -102,7 +132,8 @@
         "tag": "auto",
         "selector": [
           "proxy-1",
-          "proxy-2"
+          "proxy-2",
+          "proxy-3"
         ],
         "strategy": {
           "type": "leastPing"
@@ -114,7 +145,8 @@
   "burstObservatory": {
     "subjectSelector": [
       "proxy-1",
-      "proxy-2"
+      "proxy-2",
+      "proxy-3"
     ],
     "pingConfig": {
       "destination": "https://www.gstatic.com/generate_204",
