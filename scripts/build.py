@@ -274,9 +274,9 @@ def make_inc_config(nodes: list[dict]) -> dict:
             "pingConfig": {
                 "destination": "https://www.gstatic.com/generate_204",
                 "connectivity": "https://www.gstatic.com/generate_204",
-                "interval": "3m",
+                "interval": "1m",
                 "sampling": 2,
-                "timeout": "8s"
+                "timeout": "5s"
             }
         },
         "stats": {}
