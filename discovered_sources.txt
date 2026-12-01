@@ -1,0 +1,4 @@
+# Кандидаты подписок VLESS Reality (по 1 ссылке с источника)
+https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/HEAD/configs/33.txt
+https://raw.githubusercontent.com/nikita29a/FreeProxyList/HEAD/mirror/26.txt
+https://raw.githubusercontent.com/whoahaow/rjsxrd/HEAD/source/config/servers.txt

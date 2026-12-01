@@ -1,0 +1,28 @@
+{
+  "https://gitlab.com/zieng2/wl/raw/main/vless_universal.txt": {
+    "fail_count": 1,
+    "last_seen": 1796167366,
+    "valid": false
+  },
+  "https://raw.githubusercontent.com/Hidashimora/free-vpn-anti-rkn/HEAD/configs/33.txt": {
+    "etag": "\"e486aaf15f86cb475370cec51279dc4dbae9f58bf0b35e698a602c79da3f96fb\"",
+    "fail_count": 0,
+    "last_seen": 1796167366,
+    "sha256": "2bf098e5fa58695f",
+    "valid": true
+  },
+  "https://raw.githubusercontent.com/nikita29a/FreeProxyList/HEAD/mirror/26.txt": {
+    "etag": "\"7b63b78e35824af0440181a9b115877c4c9c6d6296707b60eaa5caf01f7465c0\"",
+    "fail_count": 0,
+    "last_seen": 1796167366,
+    "sha256": "0ae36d9b8e79d9b4",
+    "valid": true
+  },
+  "https://raw.githubusercontent.com/whoahaow/rjsxrd/HEAD/source/config/servers.txt": {
+    "etag": "\"b027b90ac3a4ecad38abe2c932262c91978df9b3c2fdb853953d7e2770841e59\"",
+    "fail_count": 0,
+    "last_seen": 1796167366,
+    "sha256": "4f52ccf5e1c3c12c",
+    "valid": true
+  }
+}
