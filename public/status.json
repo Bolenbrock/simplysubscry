@@ -1,10 +1,10 @@
 {
-  "updated_at_utc": "2026-12-01T21:14:42Z",
+  "updated_at_utc": "2026-12-01T21:56:12Z",
   "sources_configured": 3,
   "unique_supported_candidates": 150,
-  "passed_both_https_probes": 134,
+  "passed_both_https_probes": 132,
   "published_nodes": 35,
-  "best_latency_ms": 248.9,
+  "best_latency_ms": 185.2,
   "max_nodes": 35,
   "probe_url": "https://www.gstatic.com/generate_204",
   "probe_count_per_node": 2,
