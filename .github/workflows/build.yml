@@ -3,7 +3,7 @@ name: Build INCY subscription
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 */4 * * *"
+    - cron: "17 */2 * * *"
   push:
     paths:
       - "sources.txt"
