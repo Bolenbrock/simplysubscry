@@ -41,7 +41,7 @@ jobs:
 
       - name: Build and test nodes
         env:
-          MAX_NODES: "15"
+          MAX_NODES: "35"
           MAX_CANDIDATES: "150"
           PROBE_WORKERS: "12"
           PROBE_TIMEOUT: "8"
