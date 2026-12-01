@@ -18,6 +18,11 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+def is_ru_node(uri: str) -> bool:
+    if "#" not in uri:
+        return False
+    remark = unquote(uri.split("#", 1)[1]).lower()
+    return any(x in remark for x in ("🇷🇺", "russia", "россия", "moscow", "москва", " ru ", "ru-", "-ru"))
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
@@ -60,7 +65,11 @@ def load_candidates() -> list[str]:
     for url in urls:
         try:
             body = fetch_text(url)
-            lines.extend(x.strip() for x in body.splitlines() if x.strip().startswith("vless://"))
+            lines.extend(
+                x.strip()
+                for x in body.splitlines()
+                if x.strip().startswith("vless://") and not is_ru_node(x.strip())
+            )
             print(f"[source] fetched {url}")
         except Exception as exc:
             print(f"[source] failed {url}: {exc}")
