@@ -1,0 +1,172 @@
+
+name: Update Clean Subscription
+
+on:
+  schedule:
+    - cron: "0 * * * *" # Каждый час (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-sub
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download latest xray-knife
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+
+          API_URL="https://api.github.com/repos/lilendian0x00/xray-knife/releases/latest"
+
+          DOWNLOAD_URL="$(
+            curl -fsSL --retry 3 --retry-delay 2 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$API_URL" |
+            jq -r '
+              [.assets[]
+                | select(.name | test("linux.*(amd64|x86_64|64).*\\.zip$"; "i"))
+                | .browser_download_url][0] // empty
+            '
+          )"
+
+          if [[ -z "$DOWNLOAD_URL" || "$DOWNLOAD_URL" == "null" ]]; then
+            echo "::error::Не найден ZIP-релиз xray-knife для Linux x64"
+            exit 1
+          fi
+
+          mkdir -p bin
+          curl -fsSL --retry 3 --retry-delay 2 "$DOWNLOAD_URL" -o xray-knife.zip
+          unzip -oq xray-knife.zip -d bin
+
+          XRAY_KNIFE="$(find "$PWD/bin" -type f -name 'xray-knife' -print -quit)"
+
+          if [[ -z "$XRAY_KNIFE" ]]; then
+            echo "::error::Бинарник xray-knife не найден"
+            find bin -maxdepth 3 -type f -print
+            exit 1
+          fi
+
+          chmod +x "$XRAY_KNIFE"
+          echo "XRAY_KNIFE=$XRAY_KNIFE" >> "$GITHUB_ENV"
+          "$XRAY_KNIFE" --version || true
+
+      - name: Download and filter configurations
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          URLS=(
+            "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/26.txt"
+            "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/23.txt"
+            "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/1.txt"
+          )
+
+          : > raw.txt
+          for url in "${URLS[@]}"; do
+            curl -fsSL --retry 3 --retry-delay 2 "$url" >> raw.txt || echo "::warning::Не удалось скачать $url"
+            printf "\n" >> raw.txt
+          done
+
+          if [[ ! -s raw.txt ]]; then
+            echo "::error::Ни один исходный файл не был загружен"
+            exit 1
+          fi
+
+          # Удаляем пустые строки, IPv6 в квадратных скобках и дубликаты
+          grep -Ev '^[[:space:]]*$|://[^/[:space:]]*\[[^]]+\]' raw.txt \
+            | sort -u > ipv4_only.txt || true
+
+          if [[ ! -s ipv4_only.txt ]]; then
+            echo "::warning::После фильтрации не осталось конфигураций"
+            exit 0
+          fi
+
+          echo "Уникальных конфигураций для проверки: $(wc -l < ipv4_only.txt)"
+
+      - name: Test configurations
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if [[ ! -s ipv4_only.txt ]]; then
+            echo "Нет конфигураций для проверки."
+            exit 0
+          fi
+
+          rm -f valid.txt valid.txt.partial
+
+          set +e
+          "$XRAY_KNIFE" http \
+            --file ipv4_only.txt \
+            --out valid.txt \
+            --threads 50 \
+            --mdelay 5000 \
+            --url "https://www.gstatic.com/generate_204"
+          RESULT=$?
+          set -e
+
+          # Код 3 означает отсутствие рабочих серверов
+          if [[ "$RESULT" -ne 0 && "$RESULT" -ne 3 ]]; then
+            echo "::error::xray-knife завершился с ошибкой: $RESULT"
+            exit "$RESULT"
+          fi
+
+          if [[ ! -s valid.txt ]]; then
+            echo "Рабочих конфигураций не найдено."
+            exit 0
+          fi
+
+          echo "Рабочих конфигураций: $(wc -l < valid.txt)"
+
+      - name: Update sub.txt safely
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if [[ ! -s valid.txt ]]; then
+            echo "Новых рабочих конфигураций нет. Старый sub.txt оставляем."
+            exit 0
+          fi
+
+          TMP_FILE="$(mktemp)"
+          head -n 80 valid.txt > "$TMP_FILE"
+          mv "$TMP_FILE" sub.txt
+
+          echo "sub.txt обновлён: $(wc -l < sub.txt) конфигураций"
+
+      - name: Commit and push changes
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if [[ ! -s sub.txt ]]; then
+            echo "sub.txt отсутствует или пуст. Публикация отменена."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add sub.txt
+
+          if git diff --cached --quiet; then
+            echo "Изменений нет. Коммит не требуется."
+            exit 0
+          fi
+
+          git commit -m "Update sub.txt ($(wc -l < sub.txt) configs)"
+          git push
