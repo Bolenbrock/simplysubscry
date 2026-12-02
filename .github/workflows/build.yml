@@ -41,9 +41,9 @@ jobs:
 
       - name: Build and test nodes
         env:
-          MAX_NODES: "35"
-          MAX_CANDIDATES: "150"
-          PROBE_WORKERS: "12"
+          MAX_NODES: "100"
+          MAX_CANDIDATES: "350"
+          PROBE_WORKERS: "16"
           PROBE_TIMEOUT: "8"
           PROBE_URL: "https://www.gstatic.com/generate_204"
           XRAY_BIN: "./xray"
