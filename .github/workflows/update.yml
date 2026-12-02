@@ -72,7 +72,6 @@ jobs:
           URLS=(
             "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/26.txt"
             "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/23.txt"
-            "https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/1.txt"
           )
 
           : > raw.txt
@@ -87,7 +86,9 @@ jobs:
           fi
 
           # Удаляем пустые строки, IPv6 в квадратных скобках и дубликаты
-          grep -Ev '^[[:space:]]*$|://[^/[:space:]]*\[[^]]+\]' raw.txt \
+          grep -E '^vless://' raw.txt \
+            | grep -i 'security=reality' \
+            | grep -Ev '://[^/[:space:]]*\[[^]]+\]' \
             | sort -u > ipv4_only.txt || true
 
           if [[ ! -s ipv4_only.txt ]]; then
@@ -143,7 +144,11 @@ jobs:
           fi
 
           TMP_FILE="$(mktemp)"
-          head -n 80 valid.txt > "$TMP_FILE"
+          # Убираем пустые строки, дубликаты по IP:порту и оставляем до 80 нод
+          grep -v '^[[:space:]]*$' valid.txt \
+            | awk -F'[@?]' '{k=$2; sub(/\/$/, "", k); if (!seen[k]++) print}' \
+            | head -n 80 > "$TMP_FILE"
+          mv "$TMP_FILE" sub.txt
           mv "$TMP_FILE" sub.txt
 
           echo "sub.txt обновлён: $(wc -l < sub.txt) конфигураций"
