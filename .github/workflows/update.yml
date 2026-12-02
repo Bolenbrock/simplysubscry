@@ -1,9 +1,8 @@
-
 name: Update Clean Subscription
 
 on:
   schedule:
-    - cron: "0 * * * *" # Каждый час (UTC)
+    - cron: "*/15 * * * *" # Каждые 15 минут (UTC)
   workflow_dispatch:
 
 permissions:
@@ -75,28 +74,43 @@ jobs:
           )
 
           : > raw.txt
+          SUCCESS=0
+
           for url in "${URLS[@]}"; do
-            curl -fsSL --retry 3 --retry-delay 2 "$url" >> raw.txt || echo "::warning::Не удалось скачать $url"
-            printf "\n" >> raw.txt
+            TMP_FILE="$(mktemp)"
+
+            if curl -fsSL --retry 3 --retry-delay 2 \
+              "$url" -o "$TMP_FILE" && [[ -s "$TMP_FILE" ]]; then
+
+              cat "$TMP_FILE" >> raw.txt
+              printf "\n" >> raw.txt
+              SUCCESS=$((SUCCESS + 1))
+
+              echo "Успешно загружен источник: $url"
+            else
+              echo "::warning::Не удалось загрузить: $url"
+            fi
+
+            rm -f "$TMP_FILE"
           done
 
-          if [[ ! -s raw.txt ]]; then
-            echo "::error::Ни один исходный файл не был загружен"
+          if [[ "$SUCCESS" -eq 0 ]]; then
+            echo "::error::Не удалось загрузить ни одного источника"
             exit 1
           fi
 
-          # Удаляем пустые строки, IPv6 в квадратных скобках и дубликаты
           grep -E '^vless://' raw.txt \
             | grep -i 'security=reality' \
             | grep -Ev '://[^/[:space:]]*\[[^]]+\]' \
             | sort -u > ipv4_only.txt || true
 
           if [[ ! -s ipv4_only.txt ]]; then
-            echo "::warning::После фильтрации не осталось конфигураций"
+            echo "::warning::Рабочих кандидатов после фильтрации нет"
             exit 0
           fi
 
-          echo "Уникальных конфигураций для проверки: $(wc -l < ipv4_only.txt)"
+          echo "Уникальных VLESS Reality: $(wc -l < ipv4_only.txt)"
+          echo "Успешных источников: $SUCCESS"
 
       - name: Test configurations
         shell: bash
@@ -112,11 +126,11 @@ jobs:
 
           set +e
           "$XRAY_KNIFE" http \
-            --file ipv4_only.txt \
-            --out valid.txt \
-            --threads 50 \
-            --mdelay 5000 \
-            --url "https://www.gstatic.com/generate_204"
+            -f ipv4_only.txt \
+            -o valid.txt \
+            -t 50 \
+            -d 2500 \
+            -u "https://www.gstatic.com/generate_204"
           RESULT=$?
           set -e
 
@@ -144,14 +158,24 @@ jobs:
           fi
 
           TMP_FILE="$(mktemp)"
-          # Убираем пустые строки, дубликаты по IP:порту и оставляем до 80 нод
-          grep -v '^[[:space:]]*$' valid.txt \
-            | awk -F'[@?]' '{k=$2; sub(/\/$/, "", k); if (!seen[k]++) print}' \
-            | head -n 80 > "$TMP_FILE"
-          mv "$TMP_FILE" sub.txt
-          mv "$TMP_FILE" sub.txt
 
-          echo "sub.txt обновлён: $(wc -l < sub.txt) конфигураций"
+          awk '
+            /^vless:\/\// && !seen[$0]++ {
+              print
+              if (++n == 80) exit
+            }
+          ' valid.txt > "$TMP_FILE"
+
+          COUNT="$(wc -l < "$TMP_FILE")"
+
+          if [[ "$COUNT" -lt 3 ]]; then
+            rm -f "$TMP_FILE"
+            echo "Меньше 3 рабочих VLESS-конфигураций. Старый sub.txt сохраняем."
+            exit 0
+          fi
+
+          mv "$TMP_FILE" sub.txt
+          echo "sub.txt обновлён: $COUNT конфигураций"
 
       - name: Commit and push changes
         shell: bash
@@ -174,5 +198,5 @@ jobs:
           fi
 
           git commit -m "Update sub.txt ($(wc -l < sub.txt) configs)"
-          git pull --rebase -X theirs origin main
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
