@@ -3,7 +3,7 @@ name: Update Clean Subscription
 
 on:
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "17 */1 * * *"
   workflow_dispatch:
 
 permissions:
