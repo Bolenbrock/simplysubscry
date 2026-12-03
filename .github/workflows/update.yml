@@ -169,7 +169,9 @@ jobs:
           import ipaddress
           import sys
           import time
+          import urllib.parse
           import urllib.request
+          import uuid
           from collections import Counter
 
           MAX_DELAY = 1500
@@ -188,6 +190,47 @@ jobs:
 
           ASIA_COUNTRIES = {"JP", "KR", "HK", "SG", "TW"}
 
+          def rebuild_vless(link: str, remark: str) -> str | None:
+              try:
+                  u = urllib.parse.urlsplit(link.strip())
+                  if u.scheme != "vless" or not u.hostname or not u.port or not u.username:
+                      return None
+                  # Проверяем, что UUID валидный
+                  uuid.UUID(u.username)
+                  q = urllib.parse.parse_qs(u.query, keep_blank_values=False)
+                  get = lambda k, d="": q.get(k, [d])[0].strip()
+
+                  if get("security").lower() != "reality":
+                      return None
+                  net = get("type", "tcp").lower()
+                  if net not in ("tcp", "raw"):
+                      return None
+
+                  pbk = get("pbk") or get("publicKey")
+                  sni = get("sni") or get("serverName")
+                  if not pbk or not sni:
+                      return None
+
+                  params = {
+                      "encryption": "none",
+                      "security": "reality",
+                      "type": "tcp",
+                      "sni": sni,
+                      "fp": get("fp", "chrome") or "chrome",
+                      "pbk": pbk,
+                      "sid": get("sid") or get("shortId", ""),
+                      "spx": get("spx", "/") or "/",
+                  }
+                  flow = get("flow")
+                  if flow:
+                      params["flow"] = flow
+
+                  query = urllib.parse.urlencode({k: v for k, v in params.items() if v != ""})
+                  host = f"[{u.hostname}]" if ":" in u.hostname and not u.hostname.startswith("[") else u.hostname
+                  return f"vless://{u.username}@{host}:{u.port}?{query}#{remark}"
+              except Exception:
+                  return None
+
           with open("results.json", "r", encoding="utf-8") as f:
               results = json.load(f)
 
@@ -198,10 +241,7 @@ jobs:
           unique_ips = []
 
           for item in results:
-              if not isinstance(item, dict):
-                  continue
-
-              if item.get("status") != "passed":
+              if not isinstance(item, dict) or item.get("status") != "passed":
                   continue
 
               link = item.get("link", "")
@@ -213,18 +253,14 @@ jobs:
               except (ValueError, TypeError):
                   continue
 
-              if not link.startswith("vless://"):
+              if not link.startswith("vless://") or delay < 0 or delay > MAX_DELAY:
                   continue
 
-              if delay < 0 or delay > MAX_DELAY:
+              # Предварительная проверка, что ссылка валидна и на tcp/raw
+              if not rebuild_vless(link, "test"):
                   continue
 
-              candidates.append({
-                  "link": link,
-                  "ip": ip,
-                  "delay": delay
-              })
-
+              candidates.append({"link": link, "ip": ip, "delay": delay})
               if ip not in unique_ips:
                   unique_ips.append(ip)
 
@@ -233,14 +269,12 @@ jobs:
               print("Нет подходящих конфигураций.")
               sys.exit(0)
 
-          print(f"Кандидатов: {len(candidates)}")
+          print(f"Кандидатов (чистый TCP Reality): {len(candidates)}")
           print(f"Уникальных внешних IP: {len(unique_ips)}")
 
           geo_data = {}
-
           for start in range(0, len(unique_ips), 100):
               batch = unique_ips[start:start + 100]
-
               request = urllib.request.Request(
                   "https://api.country.is/",
                   data=json.dumps(batch).encode("utf-8"),
@@ -250,34 +284,21 @@ jobs:
                   },
                   method="POST"
               )
-
               for attempt in range(3):
                   try:
-                      with urllib.request.urlopen(
-                          request, timeout=30
-                      ) as response:
-                          data = json.loads(
-                              response.read().decode("utf-8")
-                          )
-
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          data = json.loads(response.read().decode("utf-8"))
                       if not isinstance(data, list):
                           raise ValueError("Некорректный ответ GeoIP API")
-
                       for entry in data:
                           ip = entry.get("ip")
                           country = entry.get("country")
-
                           if ip and country:
                               geo_data[ip] = country.upper()
-
                       break
-
                   except Exception as error:
                       if attempt == 2:
-                          raise SystemExit(
-                              f"GeoIP API недоступен: {error}"
-                          )
-
+                          raise SystemExit(f"GeoIP API недоступен: {error}")
                       time.sleep(2 * (attempt + 1))
 
           selected = []
@@ -285,10 +306,8 @@ jobs:
 
           for item in candidates:
               country = geo_data.get(item["ip"])
-
               if not country:
                   continue
-
               if country in EUROPE_COUNTRIES:
                   region_rank = 0
               elif country in ASIA_COUNTRIES:
@@ -296,14 +315,7 @@ jobs:
               else:
                   continue
 
-              selected.append((
-                  region_rank,
-                  item["delay"],
-                  item["link"],
-                  item["ip"],
-                  country
-              ))
-
+              selected.append((region_rank, item["delay"], item["link"], item["ip"], country))
               country_counts[country] += 1
 
           selected.sort(key=lambda x: (x[0], x[1]))
@@ -314,10 +326,11 @@ jobs:
           for _, delay, link, ip, country in selected:
               if ip in seen:
                   continue
-
+              clean = rebuild_vless(link, f"{country}-{delay}ms")
+              if not clean:
+                  continue
               seen.add(ip)
-              final_links.append(link)
-
+              final_links.append(clean)
               if len(final_links) >= MAX_CONFIGS:
                   break
 
@@ -328,9 +341,7 @@ jobs:
           print("\nРаспределение по странам:")
           for country, count in sorted(country_counts.items()):
               print(f"  {country}: {count}")
-
-          print(f"\nИтоговых конфигураций: {len(final_links)}")
-          print("Приоритет: Европа → Япония / Корея / Гонконг / Сингапур / Тайвань")
+          print(f"\nИтоговых чистых конфигураций: {len(final_links)}")
           PY
 
       - name: Update sub.txt safely
