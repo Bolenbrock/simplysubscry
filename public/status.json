@@ -1,12 +1,10 @@
 {
-  "updated_at_utc": "2026-12-02T08:05:58Z",
-  "sources_configured": 12,
-  "unique_supported_candidates": 350,
-  "passed_both_https_probes": 278,
-  "published_nodes": 100,
-  "best_latency_ms": 59.1,
-  "max_nodes": 100,
-  "probe_url": "https://www.gstatic.com/generate_204",
-  "probe_count_per_node": 2,
+  "updated_at_utc": "2026-12-06T04:50:13Z",
+  "candidates_checked": 700,
+  "passed_probes": 210,
+  "published_nodes": 200,
+  "best_latency_ms": 87.2,
+  "max_nodes": 200,
+  "probe_url": "https://speed.cloudflare.com/__down?bytes=100000",
   "result": "success"
 }
