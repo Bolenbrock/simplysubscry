@@ -1,4 +1,4 @@
-name: Build INCY subscription
+name: Build VLESS subscription
 
 on:
   workflow_dispatch:
@@ -41,18 +41,18 @@ jobs:
 
       - name: Build and test nodes
         env:
-          MAX_NODES: "100"
-          MAX_CANDIDATES: "350"
-          PROBE_WORKERS: "16"
+          MAX_NODES: "200"
+          MAX_CANDIDATES: "700"
+          PROBE_WORKERS: "24"
           PROBE_TIMEOUT: "8"
-          PROBE_URL: "https://www.gstatic.com/generate_204"
+          PROBE_URL: "https://speed.cloudflare.com/__down?bytes=100000"
           XRAY_BIN: "./xray"
         run: python scripts/build.py
 
       - name: Commit updated subscription
         if: always()
         run: |
-          for f in public/subscription.json public/status.json public/sub.txt; do
+          for f in public/status.json public/sub.txt; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then
@@ -61,6 +61,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update tested INCY subscription"
+          git commit -m "Update tested VLESS subscription"
           git pull --rebase -X theirs origin main
           git push
