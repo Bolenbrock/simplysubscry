@@ -1,9 +1,9 @@
 {
-  "updated_at_utc": "2026-12-10T18:03:48Z",
+  "updated_at_utc": "2026-12-10T18:33:39Z",
   "candidates_checked": 700,
-  "passed_probes": 51,
-  "published_nodes": 51,
-  "best_latency_ms": 147.3,
+  "passed_probes": 60,
+  "published_nodes": 60,
+  "best_latency_ms": 123.8,
   "max_nodes": 200,
   "probe_url": "https://speed.cloudflare.com/__down?bytes=100000",
   "result": "success"
